@@ -815,7 +815,7 @@ function renderAdmin(){const _sf=snapForm();setTimeout(()=>restoreForm(_sf),0);c
   <div class="sec"><div class="kick">תור אישורים ${pend.length?`(${pend.length})`:""}</div>
     ${pend.length?`<div class="appr">${pend.map(({u,l})=>`<div class="row"><span class="av" style="background:${u.color}">${esc(initials(u.name))}</span>
       <div class="info"><b>${esc(u.name)}</b> · ${esc(l.short)}<div class="d">${esc(l.client||"בלי פרטים")}${l.details?" · "+esc(l.details):""}${l.val?" · "+esc(l.val)+" ₪":""}</div></div>
-      <span class="pts">+${nf(l.pts)}</span><div class="acts"><button class="ok" title="אשר" onclick="approveLog('${u.id}',${l.id})">✓</button><button class="no" title="דחה" onclick="rejectLog('${u.id}',${l.id})">✗</button></div></div>`).join("")}</div>`
+      ${apprFlags(u,l)}<span class="pts">+${nf(l.pts)}</span><div class="acts">${canApprove(u,l)?`<button class="ok" title="אשר" onclick="approveLog('${u.id}',${l.id})">✓</button><button class="no" title="דחה" onclick="rejectLog('${u.id}',${l.id})">✗</button`:`<span class="hb pend" title="מעל 500 נק' - באישור אופק">ממתין לאופק</span`}></div></div>`).join("")}</div>`
     :`<div class="card"><div class="muted">אין הישגים שממתינים לאישור. הכל מעודכן. 👌</div></div>`}
   </div>
   ${(()=>{const dec=recentDecisions();return `<div class="sec"><div class="kick">מי אישר מה - פיקוח על ההחלטות</div>
@@ -823,7 +823,7 @@ function renderAdmin(){const _sf=snapForm();setTimeout(()=>restoreForm(_sf),0);c
     ${dec.length?`<div class="appr">${dec.slice(0,15).map(({u,l})=>{const byC=USERS.find(x=>x.id===l.approvedBy&&x.coach);return `<div class="row"><span class="av" style="background:${u.color}">${esc(initials(u.name))}</span><div class="info"><b>${esc(u.name)}</b> · ${esc(l.short||"")}${(l.client||l.details||l.val)?`<div class="d" style="color:var(--ink2);margin-top:2px">${esc(l.client||"")}${l.details?(l.client?" · ":"")+esc(l.details):""}${l.val?" · "+esc(l.val)+" ₪":""}</div>`:""}<div class="d">${l.status==="approved"?'<span class="hb ok">✓ אושר</span>':'<span class="hb no">✗ נדחה</span>'} ע"י <b style="color:${byC?'#c9862a':'var(--teal)'}">${esc(whoName(l.approvedBy))}${byC?" (מנהל מחלקה)":" (אדמין)"}</b> · ${fmtDate(l.approvedAt)}</div></div><span class="pts">${l.status==="approved"?"+"+nf(l.pts):"—"}</span></div>`}).join("")}</div>${dec.length>15?`<div class="muted" style="font-size:11.5px;margin-top:6px">מוצגות 15 האחרונות מתוך ${dec.length}.</div>`:""}`:`<div class="card"><div class="muted">עדיין אין החלטות. כשמנהל מחלקה או אתה תאשרו/תדחו - זה יופיע כאן עם השם.</div></div>`}</div>`;})()}
   <div class="sec"><div class="kick">בקשות מימוש פרסים ${rq.length?`(${rq.length})`:""}</div>
     ${rq.length?`<div class="appr">${rq.map(({u,r})=>`<div class="row"><span class="av" style="background:${u.color}">${esc(initials(u.name))}</span>
-      <div class="info"><b>${esc(u.name)}</b> · 🎁 ${esc(r.name)}<div class="d">${fmtDate(r.ts)} · ${nf(r.cost)} נק' כבר ירדו מהארנק שלו</div></div>
+      <div class="info"><b>${esc(u.name)}</b> · 🎁 ${esc(r.name)}<div class="d">${fmtDate(r.ts)} · ${nf(r.cost)} נק' כבר ירדו מהארנק שלו ${(()=>{const dd=Math.floor((Date.now()-r.ts)/86400000);return dd>7?`<span class="hb no">⏰ מחכה ${dd} ימים - הנקודות האמיתיות בסכנה</span>`:`<span class="hb pend">${dd} ימים</span>`;})()}</div></div>
       <div class="acts"><button class="ok" title="סופק" onclick="fulfillRedemp('${u.id}',${r.id})">✓ סופק</button><button class="no" title="דחה והחזר נקודות" onclick="denyRedemp('${u.id}',${r.id})">✗</button></div></div>`).join("")}</div>`
     :`<div class="card"><div class="muted">אין בקשות מימוש פתוחות. כשעובד מממש פרס - הבקשה תגיע לכאן לאספקה.</div></div>`}
   </div>
@@ -838,8 +838,12 @@ function renderAdmin(){const _sf=snapForm();setTimeout(()=>restoreForm(_sf),0);c
   <div class="sec"><div class="kick">דירוג אישי</div>${leadTable(players.filter(p=>!p.coach),true)}</div>
   <div class="sec"><div class="kick">מנהלי מחלקה</div>${leadTable(players.filter(p=>p.coach),true)}</div></div>`;updateWallet();}
 function refreshApprovals(){if(state.me&&state.me.admin)renderAdmin();else if(state.me&&state.me.coach)renderCoach();}
-function canApprove(u){return !!(state.me&&u&&state.me.id!==u.id&&(state.me.admin||(state.me.coach&&state.me.dept===u.dept&&!u.coach)));}
-function approveLog(uid,id){const u=USERS.find(x=>x.id===uid),l=(state.logs[uid]||[]).find(x=>x.id===id);if(!u||!l||l.status!=="pending"||!canApprove(u))return;
+const COACH_MAX=500;/* מנהל מחלקה מאשר לבד עד 500 נק' (אופק 06/12); מעל - רק אופק */
+function canApprove(u,l){return !!(state.me&&u&&state.me.id!==u.id&&(state.me.admin||(state.me.coach&&state.me.dept===u.dept&&!u.coach&&(!l||(l.pts||0)<=COACH_MAX))));}
+function _normC(x){return String(x||"").replace(/["'״׳\s\-.,]/g,"").toLowerCase();}
+function dupOf(u,l){const c=_normC(l.client);if(!c)return null;return (state.logs[u.id]||[]).find(x=>x.id!==l.id&&x.type===l.type&&(x.status==="approved"||x.status==="pending")&&_normC(x.client)===c)||null;}
+function apprFlags(u,l){let h="";const d=dupOf(u,l);if(d)h+=`<span class="hb no" title="אותו הישג על אותו לקוח כבר ${d.status==="approved"?"אושר":"ממתין"} (${new Date(d.ts).toLocaleDateString("he-IL")})">⚠️ כפילות אפשרית</span> `;const hp=l.happenedAt||0;if(hp){const days=Math.floor((l.ts-hp)/86400000);h+=`<span class="hb ${days>7?"no":"pend"}" title="מתי ההישג קרה">📅 ${new Date(hp).toLocaleDateString("he-IL")}</span> `;}return h;}
+function approveLog(uid,id){const u=USERS.find(x=>x.id===uid),l=(state.logs[uid]||[]).find(x=>x.id===id);if(!u||!l||l.status!=="pending"||!canApprove(u,l))return;
   l.status="approved";l.approvedBy=state.me.id;l.approvedAt=Date.now();
   u.balance+=l.pts;if(l.vvs){const _oc=u.career;u.career+=l.pts;if(tierIdx(u.career)>tierIdx(_oc))u.pendingTierUp=tierOf(u.career).k;}u.refs+=(l.addedRefs||0);u.streak+=(l.addedStreak||0);u.stars+=(l.addedStars||0);
   /* אוברררייד למנהל המחלקה נצבר כ"ממתין" ומשוחרר רק ע"י אופק - מבטל ניגוד עניינים (המאשר אינו מזכה את עצמו) */
@@ -849,7 +853,7 @@ function approveLog(uid,id){const u=USERS.find(x=>x.id===uid),l=(state.logs[uid]
   pushNews(uid,"✅","ההישג שלך אושר!","+"+nf(l.pts)+" נק' נכנסו לארנק. כל הכבוד!");sendPushUser(uid,"✅ ההישג שלך אושר!",(l.short||"הישג")+" · +"+nf(l.pts)+" נק' נכנסו לחשבון שלך 🏔️");save();celebrate("✓ אושר · "+nf(l.pts)+" נק' נכנסו לארנק");refreshApprovals();}
 function releaseOverride(coachId){if(!state.me||!state.me.admin)return;const co=USERS.find(x=>x.id===coachId);if(!co||!(co.overridePending>0))return;const ov=co.overridePending;co.balance+=ov;co.career+=ov;co.overrideEarned=(co.overrideEarned||0)+ov;co.overridePending=0;save();celebrate("✓ שוחרר אוברררייד "+nf(ov)+" נק' ל"+co.name);renderAdmin();}
 function markCashPaid(rid){if(!state.me||!state.me.admin)return;const r=(state.cashLedger||[]).find(x=>x.rid===rid);if(r&&r.status==="pending_payout"){r.status="paid";r.paidBy=state.me.id;r.paidAt=Date.now();save();renderAdmin();}}
-function rejectLog(uid,id){const u=USERS.find(x=>x.id===uid),l=(state.logs[uid]||[]).find(x=>x.id===id);if(!u||!l||l.status!=="pending"||!canApprove(u))return;
+function rejectLog(uid,id){const u=USERS.find(x=>x.id===uid),l=(state.logs[uid]||[]).find(x=>x.id===id);if(!u||!l||l.status!=="pending"||!canApprove(u,l))return;
   const _rsn=prompt("סיבת אי-האישור (תוצג למנהל הכספים):","");if(_rsn===null)return;l.status="rejected";l.note=_rsn;l.approvedBy=state.me.id;l.approvedAt=Date.now();pushNews(uid,"↩","הישג לא אושר",_rsn?("סיבה: "+_rsn):"דבר עם אופק לפרטים.");save();refreshApprovals();}
 function teamPending(dep){const out=[];USERS.forEach(u=>{if(u.admin||u.coach||u.dept!==dep)return;(state.logs[u.id]||[]).forEach(l=>{if(l.status==="pending")out.push({u,l})})});return out;}
 function renderCoach(){const _sf=snapForm();setTimeout(()=>restoreForm(_sf),0);const c=state.me,tp=teamPending(c.dept),team=USERS.filter(x=>!x.admin&&!x.coach&&x.dept===c.dept);
@@ -858,7 +862,7 @@ function renderCoach(){const _sf=snapForm();setTimeout(()=>restoreForm(_sf),0);c
   <div class="sec"><div class="kick">תור אישורים - הצוות שלי ${tp.length?`(${tp.length})`:""}</div>
     ${tp.length?`<div class="appr">${tp.map(({u,l})=>`<div class="row"><span class="av" style="background:${u.color}">${esc(initials(u.name))}</span>
       <div class="info"><b>${esc(u.name)}</b> · ${esc(l.short)}<div class="d">${esc(l.client||"בלי פרטים")}${l.details?" · "+esc(l.details):""}${l.val?" · "+esc(l.val)+" ₪":""}</div></div>
-      <span class="pts">+${nf(l.pts)}</span><div class="acts"><button class="ok" title="אשר" onclick="approveLog('${u.id}',${l.id})">✓</button><button class="no" title="דחה" onclick="rejectLog('${u.id}',${l.id})">✗</button></div></div>`).join("")}</div>`
+      ${apprFlags(u,l)}<span class="pts">+${nf(l.pts)}</span><div class="acts">${canApprove(u,l)?`<button class="ok" title="אשר" onclick="approveLog('${u.id}',${l.id})">✓</button><button class="no" title="דחה" onclick="rejectLog('${u.id}',${l.id})">✗</button`:`<span class="hb pend" title="מעל 500 נק' - באישור אופק">ממתין לאופק</span`}></div></div>`).join("")}</div>`
     :`<div class="card"><div class="muted">אין הישגים שממתינים לאישור בצוות שלך. 👌</div></div>`}
   </div>
   <div class="sec"><div class="kick">מה אני מרוויח - מנהל מחלקה 👑</div>
@@ -886,6 +890,7 @@ function renderLog(){const u=state.me;
   <div class="card" style="max-width:640px;margin-top:16px">
     <div class="field"><label>סוג ההישג</label><select id="lgType" onchange="lgPreview()">${TRIG_CATS.map(([lbl,keys])=>`<optgroup label="${lbl}">${keys.map(k=>{const t=TRIGGERS.find(x=>x.k===k);return t?`<option value="${t.k}">${t.label.replace(/^[A-Z] · /,"")} · ${nf(t.pts)} נק'</option>`:""}).join("")}</optgroup>`).join("")}</select><div class="hint" id="lgNote"></div></div>
     <div class="card" id="exCard" style="display:none;margin:2px 0 12px;padding:12px;background:#f5f8fc"></div>
+    <div class="field"><label>מתי זה קרה? <span style="color:#d9534f">*</span></label><input id="lgWhen" type="date" value="${_isoDay(0)}" min="${_isoDay(RETRO_DAYS)}" max="${_isoDay(0)}" oninput="$('#lgWhenErr').style.display='none'"><div id="lgWhenErr" style="display:none;color:#d9534f;font-size:12.5px;margin-top:4px">מתעדים רק הישגים טריים - מ-${RETRO_DAYS} הימים האחרונים. הישג ישן יותר כבר לא נכנס.</div></div>
     <div class="field"><label>שם לקוח <span style="color:#d9534f">*</span></label><input id="lgClient" placeholder="למשל: יבואן מזון בע״מ" oninput="$('#lgErr').style.display='none'"></div>
     <div class="field"><label>פרטי ההישג - על מה בדיוק מגיעות הנקודות? <span style="color:#d9534f">*</span></label><input id="lgDetails" placeholder="פרט בבירור: מה עשית, ומה התוצאה (למשל: איחוד הלוואות ללקוח, -55% במימון)" oninput="$('#lgErr').style.display='none'"><div class="muted" style="font-size:11.5px;margin-top:4px">📝 תיאור ברור ומדויק = אישור מהיר. בלי פירוט על הסיבה - הבקשה עלולה להידחות.</div></div>
     <div class="field"><label>ערך משוער (₪) <span class="muted">- אופציונלי</span></label><input id="lgVal" placeholder="למשל 214,000" inputmode="numeric"></div>
@@ -901,10 +906,13 @@ function lgPreview(){const u=state.me,t=TRIGGERS.find(x=>x.k==$("#lgType").value
   $("#lgPts").textContent="+"+nf(g)+" נק'"+(t.cash?" + "+nf(t.cash)+"₪":"")+(t.vvs?` (כולל מכפיל דרגה ×${m}) · עולה בליגה`:" · ארנק בלבד");$("#lgNote").textContent=t.note;exIdx=0;renderExCard();}
 function x2Active(){return !!(state.x2From&&state.x2Until&&Date.now()>=state.x2From&&Date.now()<state.x2Until);}/* מבצע נקודות מוכפלות מתוזמן (×1.5) - נשלט ע"י meta x2_from/x2_until, מכבה את עצמו */
 function grevActive(){return !!(state.grevFrom&&state.grevUntil&&Date.now()>=state.grevFrom&&Date.now()<state.grevUntil);}/* מבצע המלצת גוגל (B_rev = grev_pts) מתוזמן - נשלט ע"י meta grev_from/grev_until/grev_pts */
+const RETRO_DAYS=7;/* מ-24/11: רק הישגים טריים (אופק) */
+function _isoDay(back){const d=new Date(Date.now()-back*86400000);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function submitLog(){const u=state.me;if(!u||u.admin||u.coach)return;const t=TRIGGERS.find(x=>x.k==$("#lgType").value),client=$("#lgClient").value.trim(),details=$("#lgDetails").value.trim(),val=$("#lgVal").value.trim(),m=t.vvs?tierOf(u.career).mult:1,x2=x2Active(),gp=(t.k==="B_rev"&&grevActive());let g=Math.round(t.pts*m*(x2?1.5:1));if(gp)g=state.grevPts||1500;
   if(!client||!details){$("#lgErr").style.display="block";return;}
+  const _w=($("#lgWhen")||{}).value||"";if(!_w||_w<_isoDay(RETRO_DAYS)||_w>_isoDay(0)){$("#lgWhenErr").style.display="block";return;}const happenedAt=new Date(_w+"T12:00:00").getTime();
   const aR=t.k==="B_ref"?1:0,aS=(t.k==="A"||t.k==="A_p90"||t.k==="B_case")?1:0,aStars=t.k==="B_case"?1:0;
-  (state.logs[u.id]=state.logs[u.id]||[]).push({id:newId(),type:t.k,short:t.label.split(" (")[0]+(x2?" ✌️×1.5":"")+(gp?" 🌟מבצע ספטמבר":""),pts:g,vvs:t.vvs,x15:x2,gp:gp,client,details,val,color:t.color,status:"pending",ts:Date.now(),tierAt:userTier(u).n,addedRefs:aR,addedStreak:aS,addedStars:aStars});
+  (state.logs[u.id]=state.logs[u.id]||[]).push({id:newId(),type:t.k,short:t.label.split(" (")[0]+(x2?" ✌️×1.5":"")+(gp?" 🌟מבצע ספטמבר":""),pts:g,vvs:t.vvs,x15:x2,gp:gp,client,details,val,color:t.color,status:"pending",ts:Date.now(),happenedAt,tierAt:userTier(u).n,addedRefs:aR,addedStreak:aS,addedStars:aStars});
   sendPush("🔥 הישג חדש נכנס למועדון הפסגה!",u.name+" הכניס/ה הישג חדש בשווי "+nf(g)+" נק'. מה איתך? 💪");save();/* כלום לא נספר עד אישור - לא ארנק ולא VVS/דרגה/תחרות. מוצג כ"ממתין". הפוש יוצא לכולם על כל הזנה (גם לפני אישור) ליצירת דחיפות */
   celebrate(t.k==="B_case"?"⭐ נשלח לאישור - כוכב בדרך!":t.k==="B_ref"?"🌱 הפניה נשלחה לאישור":"🔥 נשלח לאישור · +"+nf(g)+" נק' (ממתין)");switchView("dash");}
 
@@ -1039,7 +1047,7 @@ function fulfillRedemp(uid,id){if(!state.me||!state.me.admin)return;const r=(sta
 function denyRedemp(uid,id){if(!state.me||!state.me.admin)return;const u=USERS.find(x=>x.id===uid),r=(state.redemp[uid]||[]).find(x=>x.id===id);if(u&&r&&r.status==="requested"){r.status="denied";u.balance+=r.cost;pushNews(uid,"↩","בקשת המימוש הוחזרה",(r.name?r.name+" - ":"")+"הנקודות חזרו לארנק. דבר עם אופק.");save();celebrate("↩ הבקשה נדחתה, הנקודות הוחזרו",1);renderAdmin();}}
 function renderRedemp(u){const rs=(state.redemp[u.id]||[]).slice().reverse();
   if(!rs.length)return `<div class="muted" style="font-size:13px">עדיין לא מימשת פרסים. כשתממש - הבקשה תישלח להנהלה לאספקה ותופיע כאן.</div>`;
-  return `<div class="feed">${rs.map(r=>{const st=r.status==="fulfilled"?["ok","✓ סופק"]:r.status==="denied"?["no","↩ נדחה (הוחזר)"]:["pend","⏳ בטיפול ההנהלה"];return `<div class="row"><span class="dot" style="background:#f6894f"></span>🎁 ${esc(r.name)} <span class="hb ${st[0]}">${st[1]}</span><span style="font-size:11px;color:var(--muted);margin-inline-start:8px">${fmtDate(r.ts)}</span><span class="pts" style="color:${r.status==="denied"?"var(--good)":"var(--red)"};margin-inline-start:auto">${r.status==="denied"?"+":"-"}${nf(r.cost)}</span></div>`}).join("")}</div>`;}
+  return `<div class="feed">${rs.map(r=>{const st=r.status==="fulfilled"?["ok","✓ סופק"]:r.status==="denied"?["no","↩ נדחה (הוחזר)"]:["pend","⏳ בטיפול ההנהלה · "+Math.max(0,Math.floor((Date.now()-r.ts)/86400000))+" ימים"];return `<div class="row"><span class="dot" style="background:#f6894f"></span>🎁 ${esc(r.name)} <span class="hb ${st[0]}">${st[1]}</span><span style="font-size:11px;color:var(--muted);margin-inline-start:8px">${fmtDate(r.ts)}</span><span class="pts" style="color:${r.status==="denied"?"var(--good)":"var(--red)"};margin-inline-start:auto">${r.status==="denied"?"+":"-"}${nf(r.cost)}</span></div>`}).join("")}</div>`;}
 
 function renderRules(){$("#v-rules").innerHTML=`<div class="sec"><div class="kick">איך זה עובד</div><h1>המסע לפסגה - הכללים</h1><div class="note" style="margin-top:8px;border-inline-start:3px solid var(--teal,#2299b3);background:rgba(34,153,177,.07);font-size:13px"><b>הנקודות, הדרגה והחיסכון לפרס - שלך לכל החיים.</b> לא פגים, לא מתאפסים לעולם. מה שצברת נשאר עד שתבחר לממש. רק <b>תחרות המחלקות הרבעונית</b> מתחילה מחדש כל עונה (כדי שלכולם יש סיכוי) - והיא לא נוגעת בנקודות, בדרגה או בפרסים שלך.</div>
   <div class="sec"><div class="kick">דרגות המעמד</div><h1 style="font-size:22px">כמו נוסע מתמיד - ככל שעולים, מקבלים יותר</h1>
