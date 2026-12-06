@@ -370,12 +370,12 @@ const TIERS=[
 ];
 // SCALE: manager holds ~20-25 clients. per-achievement is modest so ONE win/client != a flight.
 // ~1,000-1,600 pts/month for a strong manager. flight ~2 years, car ~4-5 years.
+const REMOVED_IDS=["tali","mmrbea17wcpy","omer","benhazan","ido"];/* עזבו - מוסתרים ונמחקים; "ido" = עידו לוי, נמחק לגמרי 06/12 (אופק) */
 const SEED=[
   {id:"benhazan",name:"בן חזן",dept:"B",role:"מנהל כספים",career:0,balance:0,stars:0,streak:0,refs:0},
   {id:"shoham",name:"שוהם",dept:"A",role:"מנהל כספים",career:0,balance:0,stars:0,streak:0,refs:0},
   {id:"arik",name:"אריק",dept:"B",role:"מנהל כספים",career:0,balance:0,stars:0,streak:0,refs:0},
   {id:"oshri",name:"אושרי",dept:"A",role:"מנהל כספים",career:0,balance:0,stars:0,streak:0,refs:0},
-  {id:"ido",name:"עידו",dept:"A",role:"מנהל כספים",career:0,balance:0,stars:0,streak:0,refs:0},
   {id:"idon",name:"עידו נחום",dept:"A",role:"מנהל כספים",career:0,balance:0,stars:0,streak:0,refs:0},
   {id:"yorai",name:"יוראי מליח",dept:"A",role:"מנהל מחלקה A",career:0,balance:0,stars:0,streak:0,refs:0,coach:true,tierKey:"black"},
   {id:"ofek",name:"אופק",dept:"-",role:"בעלים / אדמין",career:0,balance:0,stars:0,streak:0,refs:0,admin:true},
@@ -503,9 +503,9 @@ function stateRows(){const users=USERS.map(u=>({id:u.id,data:u}));const logs=[];
 async function pushRemote(){const R=stateRows();try{await Promise.all([sbUp("users",R.users),sbUp("logs",R.logs),sbUp("redemptions",R.reds),sbUp("cash_ledger",R.cash),sbUp("announcements",R.anns),sbUp("meta",[{k:"seq",v:state.seq}])]);sbOnline=true;pushPending=false;}catch(e){sbOnline=false;pushPending=true;clearTimeout(pushTimer);pushTimer=setTimeout(pushRemote,3000);/* שמירה נכשלה - שומר על השינוי המקומי ומנסה שוב, לא נותן ל-pull לדרוס */}}
 function schedulePush(){pushPending=true;clearTimeout(pushTimer);pushTimer=setTimeout(pushRemote,350);}
 function mergeRows(u,lg,rd,ch,an,mseq,rx){USERS=SEED.map((s,i)=>Object.assign({},s,{color:AV[i%AV.length]}));u.map(r=>r.data).forEach(su=>{const ex=USERS.find(x=>x.id===su.id);if(ex)Object.assign(ex,su);else USERS.push(su);});
-  USERS=USERS.filter(x=>["tali","mmrbea17wcpy","omer","benhazan"].indexOf(x.id)<0);USERS.forEach(x=>{if(!x.admin&&!x.coach)x.dept="A";});/* כרגע: הוסרו tali/פלא תבל/omer/בן חזן, וכל מנהלי הכספים אוחדו תחת מחלקה A (של יוראי) */
-  const lb={};lg.forEach(r=>lb[r.id]=Object.assign({},r.data));Object.keys(state.logs||{}).forEach(uid=>(state.logs[uid]||[]).forEach(l=>{const s=lb[l.id],dec=x=>x&&(x.status==="approved"||x.status==="rejected");if(!s||(dec(l)&&!dec(s))||(dec(l)&&dec(s)&&(l.approvedAt||0)>(s.approvedAt||0)))lb[l.id]=Object.assign({},l,{user_id:uid})}));/* decision-sticky: החלטה (אושר/נדחה) לעולם לא נמחקת ע"י גרסת pending ישנה - מונע חזרה לתור האישורים ואיפוס נקודות */const nl={};Object.values(lb).forEach(l=>{(nl[l.user_id]=nl[l.user_id]||[]).push(l)});Object.keys(nl).forEach(k=>nl[k].sort((a,b)=>a.id-b.id));state.logs=nl;
-  const rb={};rd.forEach(r=>rb[r.id]=Object.assign({},r.data));Object.keys(state.redemp||{}).forEach(uid=>(state.redemp[uid]||[]).forEach(r=>{if(!rb[r.id])rb[r.id]=Object.assign({},r,{user_id:uid})}));const nr={};Object.values(rb).forEach(r=>{(nr[r.user_id]=nr[r.user_id]||[]).push(r)});state.redemp=nr;
+  USERS=USERS.filter(x=>REMOVED_IDS.indexOf(x.id)<0);USERS.forEach(x=>{if(!x.admin&&!x.coach)x.dept="A";});/* כרגע: הוסרו tali/פלא תבל/omer/בן חזן, וכל מנהלי הכספים אוחדו תחת מחלקה A (של יוראי) */
+  const lb={};lg.forEach(r=>lb[r.id]=Object.assign({},r.data));Object.keys(state.logs||{}).forEach(uid=>(state.logs[uid]||[]).forEach(l=>{const s=lb[l.id],dec=x=>x&&(x.status==="approved"||x.status==="rejected");if(!s||(dec(l)&&!dec(s))||(dec(l)&&dec(s)&&(l.approvedAt||0)>(s.approvedAt||0)))lb[l.id]=Object.assign({},l,{user_id:uid})}));/* decision-sticky: החלטה (אושר/נדחה) לעולם לא נמחקת ע"י גרסת pending ישנה - מונע חזרה לתור האישורים ואיפוס נקודות */const nl={};Object.values(lb).forEach(l=>{(nl[l.user_id]=nl[l.user_id]||[]).push(l)});Object.keys(nl).forEach(k=>nl[k].sort((a,b)=>a.id-b.id));REMOVED_IDS.forEach(k=>delete nl[k]);/* לא להחזיק ולא לדחוף לשרת רשומות של מי שנמחק */state.logs=nl;
+  const rb={};rd.forEach(r=>rb[r.id]=Object.assign({},r.data));Object.keys(state.redemp||{}).forEach(uid=>(state.redemp[uid]||[]).forEach(r=>{if(!rb[r.id])rb[r.id]=Object.assign({},r,{user_id:uid})}));const nr={};Object.values(rb).forEach(r=>{(nr[r.user_id]=nr[r.user_id]||[]).push(r)});REMOVED_IDS.forEach(k=>delete nr[k]);state.redemp=nr;
   const cb={};ch.forEach(r=>cb[r.id]=Object.assign({},r.data));(state.cashLedger||[]).forEach(r=>{if(!cb[r.id])cb[r.id]=r});state.cashLedger=Object.values(cb);
   const ab={};(an||[]).forEach(r=>ab[r.id]=Object.assign({},r.data));(state.anns||[]).forEach(a=>{if(!ab[a.id])ab[a.id]=a});state.anns=Object.values(ab).sort((a,b)=>b.id-a.id);
   const xb={};(rx||[]).forEach(r=>xb[r.id]=Object.assign({},r.data));Object.values(state.rx||{}).forEach(x=>{if(!xb[x.id])xb[x.id]=x});state.rx=xb;/* ריאקציות - מיזוג מבודד union-by-id, add-only, לא נוגע בשאר הדאטה */
