@@ -841,7 +841,7 @@ function refreshApprovals(){if(state.me&&state.me.admin)renderAdmin();else if(st
 const COACH_MAX=500;/* מנהל מחלקה מאשר לבד עד 500 נק' (אופק 06/12); מעל - רק אופק */
 function canApprove(u,l){return !!(state.me&&u&&state.me.id!==u.id&&(state.me.admin||(state.me.coach&&state.me.dept===u.dept&&!u.coach&&(!l||(l.pts||0)<=COACH_MAX))));}
 function _normC(x){return String(x||"").replace(/["'״׳\s\-.,]/g,"").toLowerCase();}
-function dupOf(u,l){const c=_normC(l.client);if(!c)return null;return (state.logs[u.id]||[]).find(x=>x.id!==l.id&&x.type===l.type&&(x.status==="approved"||x.status==="pending")&&_normC(x.client)===c)||null;}
+function dupOf(u,l){const c=_normC(l.client);if(!c||l.type==="BONUS"||l.type==="CLAIM")return null;/* בונוס הנהלה ו"ביצעתי" על הודעה - חוזרים בכוונה */return (state.logs[u.id]||[]).find(x=>x.id!==l.id&&x.type===l.type&&(x.status==="approved"||x.status==="pending")&&_normC(x.client)===c)||null;}
 function apprFlags(u,l){let h="";const d=dupOf(u,l);if(d)h+=`<span class="hb no" title="אותו הישג על אותו לקוח כבר ${d.status==="approved"?"אושר":"ממתין"} (${new Date(d.ts).toLocaleDateString("he-IL")})">⚠️ כפילות אפשרית</span> `;const hp=l.happenedAt||0;if(hp){const days=Math.floor((l.ts-hp)/86400000);h+=`<span class="hb ${days>7?"no":"pend"}" title="מתי ההישג קרה">📅 ${new Date(hp).toLocaleDateString("he-IL")}</span> `;}return h;}
 function approveLog(uid,id){const u=USERS.find(x=>x.id===uid),l=(state.logs[uid]||[]).find(x=>x.id===id);if(!u||!l||l.status!=="pending"||!canApprove(u,l))return;
   l.status="approved";l.approvedBy=state.me.id;l.approvedAt=Date.now();
